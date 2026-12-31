@@ -119,20 +119,23 @@ if (( use_plugin && use_spec )) && [[ ${#pool_args[@]} != 0 || ${SGLANG_NPU_MK_E
     echo "Expert pooling requires --speculative-num-draft-tokens=$((steps+1)) for $steps steps" >&2
     exit 2
   fi
-  pool=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && python3 - "$steps" "${pool_args[@]}" <<'PYTHON'
+  pool=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && "${PYTHON:-python3}" - "$steps" "${pool_args[@]}" <<'PYTHON'
 import sys
 from sgl_npu_mega.integration.policy import expert_pool_config
+from sgl_npu_mega.integration.supported_models import GLM52
 
 try:
-    cfg = expert_pool_config(steps=int(sys.argv[1]), config=sys.argv[2] if len(sys.argv) > 2 else None)
+    cfg = expert_pool_config(
+        constraints=GLM52, steps=int(sys.argv[1]), config=sys.argv[2] if len(sys.argv) > 2 else None
+    )
 except ValueError as exc:
     sys.exit(str(exc))
 print("P%dE%d" % cfg if cfg else "0")
 PYTHON
   )
-  export SGLANG_NPU_MK_EXPERT_POOL=$pool
   STEPS=$steps
 fi
+export SGLANG_NPU_MK_EXPERT_POOL=$pool
 
 if (( print_config )); then
   printf 'mode=%s plugin=%s spec=%s mk_draft=%s fuse_draft=%s target_impl=%s draft_impl=%s draft_fused=%s supported=%s expert_pool=%s\n' \

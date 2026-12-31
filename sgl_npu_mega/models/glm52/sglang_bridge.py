@@ -15,7 +15,7 @@ from sglang.srt.model_executor.forward_context import (
 )
 from sglang.srt.speculative.eagle_utils import per_step_draft_out_cache_loc
 
-from sgl_npu_mega.integration.policy import expert_pool_config, page_slots
+from sgl_npu_mega.integration.policy import page_slots
 from sgl_npu_mega.integration.routing import TargetRoute
 
 
@@ -139,13 +139,12 @@ def _packed_layout_reasons(model, pool, *, expert_pool=None):
     return reasons
 
 
-def accept(model, pool, *, draft: bool):
+def accept(model, pool, *, draft: bool, expert_pool=None):
     """Validate the native model and bind its existing weights and KV pool."""
     from sglang.srt.hardware_backend.npu.attention.mla_preprocess import (
         is_mla_preprocess_enabled,
     )
 
-    expert_pool = None if draft else expert_pool_config()
     reasons = _packed_layout_reasons(model, pool, expert_pool=expert_pool)
     if reasons:
         return reasons, None
@@ -572,7 +571,8 @@ class Glm52PackedDecodeBridge:
             width = rows // size
             top_k = self.model.config.num_experts_per_tok
             if protected < width and suffix_experts < top_k:
-                # The bridge caches buffers by phase, batch size and number of tokens.
+                # Target replay currently requires an exact batch. Padded replay
+                # must refresh votes in place and mark inactive rows with -1.
                 b.expert_pool_votes = torch.full((rows,), suffix_experts, dtype=torch.int32, device=ids.device)
                 b.expert_pool_votes.view(size, width)[:, :protected] = top_k
         if ids.device.type == "npu":
